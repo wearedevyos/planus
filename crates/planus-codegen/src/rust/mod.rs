@@ -130,8 +130,8 @@ pub struct UnionVariant {
 
 #[derive(Clone, Debug)]
 pub struct RpcService {
+    // pub trait_name: String,
     pub trait_name: String,
-    pub async_trait_name: String,
     pub method_enum_name: String,
     pub name_const: String,
     pub service_name: String,
@@ -440,8 +440,7 @@ impl Backend for RustBackend {
             id,
         });
         RpcService {
-            trait_name: reserve_type_name(decl_name, declaration_names),
-            async_trait_name: reserve_type_name(&format!("{decl_name}Async"), declaration_names),
+            trait_name: reserve_type_name(&format!("{decl_name}Service"), declaration_names),
             method_enum_name: reserve_type_name(&format!("{decl_name}Method"), declaration_names),
             name_const: reserve_const_name(&format!("{decl_name}Name"), declaration_names),
             service_name,
