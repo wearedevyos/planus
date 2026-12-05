@@ -6,16 +6,16 @@ use std::{
     process::{Command, Stdio},
 };
 
+use super::backend::{
+    Backend, DeclarationNames, DeclarationTranslationContext, NamespaceNames, RelativeNamespace,
+    ResolvedType,
+};
+use crate::stable_rpc_id;
 use eyre::Context;
 use heck::{ToShoutySnakeCase, ToSnakeCase, ToUpperCamelCase};
 use planus_types::{
     ast::{FloatType, IntegerType},
     intermediate::{self, AbsolutePath, AssignMode, DeclarationIndex, Literal, TableFieldTagKind},
-};
-use crate::stable_rpc_id;
-use super::backend::{
-    Backend, DeclarationNames, DeclarationTranslationContext, NamespaceNames, RelativeNamespace,
-    ResolvedType,
 };
 
 #[derive(Debug, Clone)]
@@ -143,8 +143,8 @@ pub struct RpcService {
 pub struct RpcMethod {
     pub name: String,
     pub variant_name: String,
-    pub argument_ref_type: String,
-    pub return_owned_type: String,
+    pub argument_owned_type: String,
+    pub return_static_ref_type: String,
     pub idempotent: bool,
     /// The stable 8-byte id of the method, as a Rust integer literal.
     pub id_literal: String,
@@ -1138,24 +1138,26 @@ impl Backend for RustBackend {
             "variant_name",
             &mut translation_context.declaration_names,
         );
-        let argument_ref_type = match argument_type {
-            ResolvedType::Table(_, _, info, relative_namespace) => format!(
-                "{}<'_>",
-                format_relative_namespace(&relative_namespace, &info.ref_name)
-            ),
-            _ => unreachable!("rpc method types are checked to be tables"),
-        };
-        let return_owned_type = match return_type {
+        let argument_owned_type = match argument_type {
             ResolvedType::Table(_, _, info, relative_namespace) => {
                 format_relative_namespace(&relative_namespace, &info.owned_name).to_string()
+            }
+            _ => unreachable!("rpc method types are checked to be tables"),
+        };
+        let return_static_ref_type = match return_type {
+            ResolvedType::Table(_, _, info, relative_namespace) => {
+                format!(
+                    "{}<'static>",
+                    format_relative_namespace(&relative_namespace, &info.ref_name)
+                )
             }
             _ => unreachable!("rpc method types are checked to be tables"),
         };
         RpcMethod {
             name,
             variant_name,
-            argument_ref_type,
-            return_owned_type,
+            argument_owned_type,
+            return_static_ref_type,
             idempotent: method.idempotent,
             id_literal: rpc_id_literal(id),
         }

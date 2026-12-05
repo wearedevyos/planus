@@ -8,11 +8,19 @@ pub const {{ info.name_const }}: &str = "{{ info.service_name }}";
 ///
 /// This trait is transport-agnostic: implement it to handle the requests
 /// of the rpc service using any transport of your choosing.
-pub trait {{ info.trait_name }} {
+pub trait {{ info.trait_name }}Client {
+    /// The unique identifier of this service in the flatbuffers schema.
+    ///
+    /// Also available without an implementing type as [{{ info.id_literal }}].
+    const ID: u64 = {{ info.id_literal }};
+
     /// The fully-qualified name of this service in the flatbuffers schema.
     ///
     /// Also available without an implementing type as [`{{ info.name_const }}`].
     const NAME: &'static str = {{ info.name_const }};
+
+    /// The type carrying the data reference.
+    type Cart<T: for<'a> ::yoke::Yokeable<'a>>;
 
     /// The error type returned by the methods of this service.
     type Error;
@@ -25,7 +33,7 @@ pub trait {{ info.trait_name }} {
     ///
     /// This method is marked as `idempotent` in the flatbuffers schema.
     {%- endif %}
-    fn {{ method.name }}(&self, request: {{ method.argument_ref_type }}) -> impl ::core::future::Future<Output = ::core::result::Result<{{ method.return_owned_type }}, Self::Error>> + ::core::marker::Send;
+    fn {{ method.name }}<O>(&mut self, request: impl FnOnce(&mut ::planus::Builder) -> O + ::core::marker::Send) -> impl ::core::future::Future<Output = ::core::result::Result<Self::Cart<{{ method.return_static_ref_type }}>, Self::Error>> + ::core::marker::Send where O: ::planus::WriteAsOffset<{{ method.argument_owned_type }}>;
     {% endfor %}
 }
 
@@ -60,7 +68,7 @@ impl {{ info.method_enum_name }} {
 
     /// The stable 8-byte id of the method. Its big-endian bytes identify the method on the wire.
     #[inline]
-    pub fn id(self) -> u64 {
+    pub const fn id(self) -> u64 {
         match self {
             {% for method in methods -%}
                 Self::{{ method.variant_name }} => {{ method.id_literal }},
