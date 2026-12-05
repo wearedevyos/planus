@@ -14,7 +14,7 @@ use crate::{
 /// use planus_example::monster_generated::my_game::sample::Weapon;
 /// let mut builder = Builder::new();
 /// let weapon = Weapon::create(&mut builder, "Axe", 24);
-/// builder.finish(weapon, None);
+/// builder.put_table(weapon, None);
 /// ```
 pub struct Builder {
     pub(crate) inner: BackVec,
@@ -227,9 +227,24 @@ impl Builder {
         }
     }
 
+    /// Add a message to the internal buffer and return an offset to its position.
+    ///
+    /// This will make sure all alignment requirements are fulfilled and that
+    /// the file identifier has been written if specified.
+    pub fn put<T>(&mut self, root: impl WriteAsOffset<T>) -> Offset<[u8]> {
+        let len = u32::try_from(self.put_table(root).len()).expect("body exceeds 4 GiB");
+        // SAFETY: the closure initializes all 4 bytes.
+        unsafe {
+            self.write_with(4, 0, |_, out| {
+                out.copy_from_slice(&len.to_le_bytes().map(MaybeUninit::new));
+            });
+        }
+        self.current_offset()
+    }
+
     /// Finish writing the internal buffer and return a byte slice of it.
     ///
-    /// This will make sure all alignment requirements are fullfilled and that
+    /// This will make sure all alignment requirements are fulfilled and that
     /// the file identifier has been written if specified.
     ///
     /// # Examples
@@ -238,7 +253,7 @@ impl Builder {
     /// use planus_example::monster_generated::my_game::sample::Weapon;
     /// let mut builder = Builder::new();
     /// let weapon = Weapon::create(&mut builder, "Axe", 24);
-    /// builder.finish(weapon, None);
+    /// builder.put_table(weapon, None);
     /// ```
     ///
     /// It can also be used to directly serialize an owned flatbuffers struct
@@ -250,14 +265,14 @@ impl Builder {
     ///     name: Some("Sword".to_string()),
     ///     damage: 12,
     /// };
-    /// let data = builder.finish(&weapon, None);
+    /// let data = builder.put_table(&weapon, None);
     /// ```
     pub fn finish<T>(
-        &mut self,
+        mut self,
         root: impl WriteAsOffset<T>,
         file_identifier: Option<[u8; 4]>,
-    ) -> &[u8] {
-        let root = root.prepare(self);
+    ) -> BackVec {
+        let root = root.prepare(&mut self);
 
         if let Some(file_identifier) = file_identifier {
             // TODO: how does alignment interact with file identifiers? Is the alignment with out without the header?
@@ -268,12 +283,20 @@ impl Builder {
             self.write(&(offset - 4 - root.offset).to_le_bytes());
             self.write(&file_identifier);
         } else {
-            let offset = self.prepare_write(
-                4,
-                <Offset<T> as Primitive>::ALIGNMENT_MASK.max(self.alignment_mask),
-            ) as u32;
-            self.write(&(offset - root.offset).to_le_bytes());
+            self.put_table(root);
         }
+
+        debug_assert_eq!(self.delayed_bytes, 0);
+        self.into_backvec()
+    }
+
+    fn put_table<T>(&mut self, table: impl WriteAsOffset<T>) -> &[u8] {
+        let root = table.prepare(self);
+        let offset = self.prepare_write(
+            4,
+            <Offset<T> as Primitive>::ALIGNMENT_MASK.max(self.alignment_mask),
+        ) as u32;
+        self.write(&(offset - root.offset).to_le_bytes());
         debug_assert_eq!(self.delayed_bytes, 0);
         self.as_slice()
     }
@@ -331,7 +354,7 @@ mod tests {
             }
             builder.prepare_write(random_padding, 1);
             builder.write(slice);
-            let buffer = builder.finish(builder.current_offset::<()>(), None);
+            let buffer = builder.put_table(builder.current_offset::<()>());
 
             for (i, (back_offset, size, alignment)) in back_offsets.iter().enumerate() {
                 let byte = (i + 1) as u8;
@@ -357,7 +380,7 @@ mod tests {
         builder.prepare_write(7, 0);
         builder.write(b"0123456");
         assert_eq!(
-            builder.finish(builder.current_offset::<()>(), None),
+            builder.put_table(builder.current_offset::<()>()),
             b"\x05\x00\x00\x00\x000123456ABCDEFGHIJKLMNO"
         );
 
@@ -375,7 +398,7 @@ mod tests {
         builder.write(b"ABCDEFGH");
         assert_eq!(builder.delayed_bytes, 0);
         assert_eq!(
-            builder.finish(builder.current_offset::<()>(), None),
+            builder.put_table(builder.current_offset::<()>()),
             b"\x08\x00\x00\x00\x00\x00\x00\x00ABCDEFGH\x00\x00YXIJKL"
         );
     }

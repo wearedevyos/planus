@@ -58,12 +58,12 @@ fn main() {
     };
 
     // We can finish using the monster directly
-    let _finished_data = builder.finish(&monster, None);
+    let _finished_data = builder.put(&monster);
     builder.clear();
 
     // Or using an offset to it
     let monster_offset = monster.prepare(&mut builder);
-    let _finished_data = builder.finish(monster_offset, None);
+    let _finished_data = builder.put(monster_offset);
 
     // To avoid using the rust heap for objects and additionally allow sharing of data, use the builder API instead:
     let weapons = [
@@ -114,10 +114,10 @@ fn main() {
 
     let finished_data = builder.finish(monster, None);
 
-    std::fs::write(path, finished_data).unwrap();
+    std::fs::write(path, &finished_data).unwrap();
 
     // We can decode the data using planus::ReadAsRoot
-    let monster_ref = MonsterRef::read_as_root(finished_data).unwrap();
+    let monster_ref = MonsterRef::read_as_root(finished_data.as_slice()).unwrap();
     print_drops(monster_ref).unwrap();
 
     // And we can get an owned version by using TryInto
