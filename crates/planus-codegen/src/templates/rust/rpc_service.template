@@ -16,9 +16,6 @@ pub enum {{ info.method_enum_name }} {
 }
 
 impl {{ info.method_enum_name }} {
-    /// The fully-qualified name of the service in the flatbuffers schema
-    pub const SERVICE_NAME: &'static str = {{ info.name_const }};
-
     /// The stable 8-byte id of the service
     pub const SERVICE_ID: u64 = {{ info.id_literal }};
 
